@@ -15,13 +15,23 @@
 # so --ignore-scripts is intentionally NOT passed here (it would leave a
 # non-functional better-sqlite3). Everything else in the tree is pure JS.
 
-MEMSPEC_VERSION="0.10.0"
+MEMSPEC_VERSION="0.14.0"
+# Nothing older than 0.13.0: before it, a record file opening with `---js` had its
+# front matter evaluated as JavaScript the moment the store was read (memspec
+# changelog 0.13.0), and a store is synced content other agents write.
+#
+# Resolve the tree as it stood when 0.14.0 shipped (2026-10-30T07:28Z). memspec
+# declares its dependencies as ranges, so a plain install takes whatever is
+# newest on the day the container is created — inside the 30-day window the age
+# gate exists to keep out, and a different tree per machine. 0.14.0 itself
+# cleared that window on 2026-11-29.
+MEMSPEC_BEFORE="2026-10-30T08:00:00Z"
 
 if command -v memspec >/dev/null 2>&1 && [ "$(memspec --version 2>/dev/null || echo x)" = "$MEMSPEC_VERSION" ]; then
   echo "memspec: $MEMSPEC_VERSION already installed"
 else
   echo "memspec: installing memspec@$MEMSPEC_VERSION (native better-sqlite3 build; scripts required)"
-  if npm install -g "memspec@$MEMSPEC_VERSION" >/dev/null 2>&1; then
+  if npm install -g --before="$MEMSPEC_BEFORE" "memspec@$MEMSPEC_VERSION" >/dev/null 2>&1; then
     echo "memspec: $(memspec --version 2>/dev/null || echo '?') installed"
   else
     echo "WARN: memspec install failed (offline registry or native build error) — memory layer absent this container; boot continues"
@@ -39,9 +49,12 @@ fi
 # volume — a global hook would fire for every repo on the machine, opted-in or
 # not, and double-inject alongside the per-repo hook check-agent-env.sh writes.
 # The opt-in boundary is the committed .memspec.yaml pointer, enforced per-repo
-# in the boot check; the hook must never be global.
+# in the boot check; the hook must never be global. Since 0.14.0 the same flag
+# also keeps init from writing config for every other harness it detects.
+# No --search-engine: 0.11.0 removed it (FTS5 is the only engine) and init now
+# exits 1 on it without creating the store.
 if [ ! -d "$HOME/.memspec/memory" ]; then
-  if memspec init --cwd "$HOME/.memspec" --no-interactive --skip-import --skip-patch --no-install-hooks --search-engine fts5 >/dev/null 2>&1; then
+  if memspec init --cwd "$HOME/.memspec" --no-interactive --skip-import --skip-patch --no-install-hooks >/dev/null 2>&1; then
     echo "memspec: scratch store initialized at ~/.memspec (disposable working memory)"
   else
     echo "WARN: memspec scratch-store init failed — agent memory writes will have no target; boot continues"
